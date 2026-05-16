@@ -93,6 +93,7 @@ app.MapGet("/health", () => Results.Ok(new
 { 
     status = "healthy", 
     timestamp = DateTime.UtcNow,
+    timeLocal = DateTime.UtcNow.ToLocalTime(),
     service = "ChatUserService"
 }));
 
