@@ -1,30 +1,62 @@
-name: Static Analyze by PVS-Studio
-on: workflow_dispatch
+name: Static Analyze by PVS-Studio (.NET)
+
+on: 
+  workflow_dispatch:
+
 jobs:
   build-analyze:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
-      - name: Install tools
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install PVS-Studio
         run: |
-          wget -q -O - https://files.pvs-studio.com/etc/pubkey.txt \
-            | sudo apt-key add -
-          sudo wget -O /etc/apt/sources.list.d/viva64.list \
-            https://files.pvs-studio.com/etc/viva64.list
-          sudo apt update
-          sudo apt install pvs-studio
+          wget -qO- https://wcdn.pvs-studio.com/etc/pubkey.txt | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/viva64.gpg
+          sudo wget -O /etc/apt/sources.list.d/viva64.list https://wcdn.pvs-studio.com/etc/viva64.list
+          sudo apt-get update
+          sudo apt-get install -y pvs-studio-dotnet
           pvs-studio-analyzer credentials ${{ secrets.PVS_STUDIO_CREDENTIALS }}
+
+      - name: Restore .NET local tools
+        run: |
+          dotnet tool restore
+
+      - name: Find Solution File
+        run: |
+          # Ищем файл решения или проекта в папке SecureChatUserMicroService
+          FILE=$(find ./SecureChatUserMicroService -name "*.sln" -print -quit)
+          if [ -z "$FILE" ]; then
+            FILE=$(find ./SecureChatUserMicroService -name "*.csproj" -print -quit)
+          fi
+          
+          if [ -z "$FILE" ]; then
+            echo "Ошибка: не удалось найти .sln или .csproj файл в папке SecureChatUserMicroService!"
+            exit 1
+          fi
+          
+          echo "Найден файл: $FILE"
+          echo "PROJECT_FILE=$FILE" >> $GITHUB_ENV
+
       - name: Build
         run: |
-          cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=On -B build .
-          cmake --build build -j
+          dotnet restore ${{ env.PROJECT_FILE }}
+          dotnet build ${{ env.PROJECT_FILE }} --configuration Release --no-restore
+
       - name: Analyze
         run: |
-          pvs-studio-analyzer analyze -f build/compile_commands.json -j
+          pvs-studio-dotnet -t ${{ env.PROJECT_FILE }} -o PVS-Studio.json
+
       - name: Convert report
         run: |
-          plog-converter -t sarif -o pvs-report.sarif PVS-Studio.log
+          plog-converter PVS-Studio.json -t json -n relative -R toRelative -r $PWD
+          plog-converter relative.json -t sarif -n pvs-report -r file://
+
       - name: Publish report
         uses: github/codeql-action/upload-sarif@v3
         with:
