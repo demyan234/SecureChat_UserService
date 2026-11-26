@@ -29,7 +29,6 @@ jobs:
 
       - name: Find Solution File
         run: |
-          # Ищем файл решения или проекта в папке SecureChatUserMicroService
           FILE=$(find ./SecureChatUserMicroService -name "*.sln" -print -quit)
           if [ -z "$FILE" ]; then
             FILE=$(find ./SecureChatUserMicroService -name "*.csproj" -print -quit)
@@ -51,6 +50,23 @@ jobs:
       - name: Analyze
         run: |
           pvs-studio-dotnet -t ${{ env.PROJECT_FILE }} -o PVS-Studio.json
+          EXIT_CODE=$?
+          
+          CRITICAL_MASK=19
+          if [ $((EXIT_CODE & CRITICAL_MASK)) -ne 0 ]; then
+            echo "::error::PVS-Studio завершился с критической ошибкой (код: $EXIT_CODE)"
+            exit $EXIT_CODE
+          fi
+          
+          if [ $((EXIT_CODE & 8)) -ne 0 ]; then
+            echo "::warning::PVS-Studio нашел предупреждения в коде (код: $EXIT_CODE). Отчет будет опубликован."
+          fi
+          
+          if [ $((EXIT_CODE & 4)) -ne 0 ]; then
+            echo "::warning::Лицензия PVS-Studio скоро истекает."
+          fi
+          
+          exit 0
 
       - name: Convert report
         run: |
