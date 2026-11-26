@@ -49,8 +49,10 @@ jobs:
 
       - name: Analyze
         run: |
+          set +e
           pvs-studio-dotnet -t ${{ env.PROJECT_FILE }} -o PVS-Studio.json
           EXIT_CODE=$?
+          set -e
           
           CRITICAL_MASK=19
           if [ $((EXIT_CODE & CRITICAL_MASK)) -ne 0 ]; then
